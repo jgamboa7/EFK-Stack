@@ -1,0 +1,503 @@
+nameOverride: ""
+fullnameOverride: ""
+
+# DaemonSet, Deployment or StatefulSet
+kind: "Deployment"
+# azureblob, cloudwatch, elasticsearch7, elasticsearch8, gcs, graylog , kafka, kafka2, kinesis, opensearch
+variant: elasticsearch8
+# # Only applicable for Deployment or StatefulSet
+replicaCount: 1
+
+image:
+  repository: "fluent/fluentd-kubernetes-daemonset"  
+  pullPolicy: "IfNotPresent"
+  tag: "v1.19.0-debian-elasticsearch8-1.1"
+
+## Optional array of imagePullSecrets containing private registry credentials
+## Ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: null
+
+rbac:
+  create: true
+
+# from Kubernetes 1.25, PSP is deprecated
+# See: https://kubernetes.io/blog/2022/08/23/kubernetes-v1-25-release/#pod-security-changes
+# We automatically disable PSP if Kubernetes version is 1.25 or higher
+podSecurityPolicy:
+  enabled: true
+  annotations: {}
+
+## Security Context policies for controller pods
+## See https://kubernetes.io/docs/tasks/administer-cluster/sysctl-cluster/ for
+## notes on enabling and using sysctls
+##
+podSecurityContext: {}
+  # seLinuxOptions:
+  #   type: "spc_t"
+
+securityContext: {}
+  # capabilities:
+  #   drop:
+  #   - ALL
+  # readOnlyRootFilesystem: true
+  # runAsNonRoot: true
+  # runAsUser: 1000
+
+# Configure the livecycle
+# Ref: https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/
+lifecycle: {}
+  # preStop:
+  #   exec:
+  #     command: ["/bin/sh", "-c", "sleep 20"]
+
+# Configure the livenessProbe
+# Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+livenessProbe:
+  httpGet:
+    path: /metrics
+    port: metrics
+  # initialDelaySeconds: 0
+  # periodSeconds: 10
+  # timeoutSeconds: 1
+  # successThreshold: 1
+  # failureThreshold: 3
+
+# Configure the readinessProbe
+# Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+readinessProbe:
+  httpGet:
+    path: /metrics
+    port: metrics
+  # initialDelaySeconds: 0
+  # periodSeconds: 10
+  # timeoutSeconds: 1
+  # successThreshold: 1
+  # failureThreshold: 3
+
+resources: 
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+## only available if kind is Deployment
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 100
+  targetCPUUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80
+  ## see https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/#autoscaling-on-multiple-metrics-and-custom-metrics
+  customRules: []
+    # - type: Pods
+    #   pods:
+    #     metric:
+    #       name: packets-per-second
+    #     target:
+    #       type: AverageValue
+    #       averageValue: 1k
+  ## see https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/#support-for-configurable-scaling-behavior
+  # behavior:
+  #   scaleDown:
+  #     policies:
+  #       - type: Pods
+  #         value: 4
+  #         periodSeconds: 60
+  #       - type: Percent
+  #         value: 10
+  #         periodSeconds: 60
+
+# priorityClassName: "system-node-critical"
+
+nodeSelector: {}
+
+## Node tolerations for server scheduling to nodes with taints
+## Ref: https://kubernetes.io/docs/concepts/configuration/assign-pod-node/
+##
+tolerations: []
+# - key: null
+#   operator: Exists
+#   effect: "NoSchedule"
+
+## Affinity and anti-affinity
+## Ref: https://kubernetes.io/docs/concepts/configuration/assign-pod-node/#affinity-and-anti-affinity
+##
+affinity: {}
+
+## Annotations to be added to fluentd DaemonSet/Deployment
+##
+annotations: {}
+
+## Labels to be added to fluentd DaemonSet/Deployment
+##
+labels: {}
+
+## Annotations to be added to fluentd pods
+##
+podAnnotations: {}
+
+## Labels to be added to fluentd pods
+##
+podLabels: {
+  elasticsearch-master-http-client: "true",
+  elasticsearch-master-transport-client: "true"
+}
+
+## How long (in seconds) a pods needs to be stable before progressing the deployment
+##
+minReadySeconds: 10
+
+## How long (in seconds) a pod may take to exit (useful with lifecycle hooks to ensure lb deregistration is done)
+##
+terminationGracePeriodSeconds: 60
+
+## Deployment strategy / DaemonSet updateStrategy
+##
+updateStrategy: {}
+#   type: RollingUpdate
+#   rollingUpdate:
+#     maxUnavailable: 1
+
+## Additional environment variables to set for fluentd pods
+env:
+  # - name: "FLUENTD_CONF"
+  #   value: "../../../etc/fluent/fluent.conf"
+  # - name: FLUENTD_OPT
+  #   value: "-vv"
+  - name: FLUENT_ELASTICSEARCH_HOST
+    value: "elasticsearch-master"
+  - name: FLUENT_ELASTICSEARCH_PORT
+    value: "9200"
+  - name: FLUENT_ELASTICSEARCH_SCHEME
+    value: https
+  - name: FLUENT_ELASTICSEARCH_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: elasticsearch-master-credentials
+        key: password
+  - name: SSL_CERT_FILE
+    value: "/fluentd/certs/ca.crt"
+  - name: CLUSTER_NAME
+    valueFrom:
+      fieldRef:
+        apiVersion: v1
+        fieldPath: spec.nodeName
+
+
+envFrom: []
+
+initContainers: []
+
+## Name of the configMap containing a custom fluentd.conf configuration file to use instead of the default.
+# mainConfigMapNameOverride: ""
+
+## Name of the configMap containing files to be placed under /etc/fluent/config.d/
+## NOTE: This will replace ALL default files in the aforementioned path!
+# extraFilesConfigMapNameOverride: ""
+
+mountVarLogDirectory: true
+mountDockerContainersDirectory: true
+
+volumes:
+  - name: fluentd-es-certs
+    secret:
+      secretName: elasticsearch-master-certs
+      items:
+        - key: ca.crt
+          path: ca.crt
+
+volumeMounts:
+  - name: fluentd-es-certs
+    mountPath: /fluentd/certs
+    readOnly: true
+
+## Only available if kind is StatefulSet
+## Fluentd persistence
+##
+persistence:
+  enabled: false
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 10Gi
+
+## Fluentd service
+##
+service:
+  enabled: true
+  type: "ClusterIP"
+  annotations: {}
+  # loadBalancerIP:
+  # externalTrafficPolicy: Local
+  ports: 
+  - name: "forwarder"
+    protocol: TCP
+    containerPort: 24224
+
+## Prometheus Monitoring
+##
+metrics:
+  serviceMonitor:
+    enabled: false
+    additionalLabels:
+      release: prometheus-operator
+    namespace: ""
+    namespaceSelector: {}
+    ## metric relabel configs to apply to samples before ingestion.
+    ##
+    metricRelabelings: []
+    # - sourceLabels: [__name__]
+    #   separator: ;
+    #   regex: ^fluentd_output_status_buffer_(oldest|newest)_.+
+    #   replacement: $1
+    #   action: drop
+    ## relabel configs to apply to samples after ingestion.
+    ##
+    relabelings: []
+    # - sourceLabels: [__meta_kubernetes_pod_node_name]
+    #   separator: ;
+    #   regex: ^(.*)$
+    #   targetLabel: nodename
+    #   replacement: $1
+    #   action: replace
+    ## Additional serviceMonitor config
+    ##
+    # jobLabel: fluentd
+    # scrapeInterval: 30s
+    # scrapeTimeout: 5s
+    # honorLabels: true
+
+  prometheusRule:
+    enabled: false
+    additionalLabels: {}
+    namespace: ""
+    rules: []
+    # - alert: FluentdDown
+    #   expr: up{job="fluentd"} == 0
+    #   for: 5m
+    #   labels:
+    #     context: fluentd
+    #     severity: warning
+    #   annotations:
+    #     summary: "Fluentd Down"
+    #     description: "{{ $labels.pod }} on {{ $labels.nodename }} is down"
+    # - alert: FluentdScrapeMissing
+    #   expr: absent(up{job="fluentd"} == 1)
+    #   for: 15m
+    #   labels:
+    #     context: fluentd
+    #     severity: warning
+    #   annotations:
+    #     summary: "Fluentd Scrape Missing"
+    #     description: "Fluentd instance has disappeared from Prometheus target discovery"
+
+## Grafana Monitoring Dashboard
+##
+dashboards:
+  enabled: "true"
+  namespace: ""
+  labels:
+    grafana_dashboard: '"1"'
+
+## Fluentd list of plugins to install
+##
+plugins: []
+  # - fluent-plugin-rewrite-tag-filter
+# - fluent-plugin-out-http
+
+## Add fluentd config files from K8s configMaps
+##
+configMapConfigs: []
+#  - fluentd-prometheus-conf
+#  - fluentd-systemd-conf
+
+## Fluentd configurations:
+##
+fileConfigs:
+  01_sources.conf: |-
+    ## 1. Network Input from Fluent Bit Forwarders
+    <system>
+      log_level error
+    </system>
+
+    <source>
+      @type forward
+      @id input_fluentbit
+      port 24224
+      bind 0.0.0.0
+      @label @OUTPUT
+
+      # Optional: If you need TLS for secure log forwarding:
+      # <security>
+      #   self_hostname YOUR_FLUENTD_HOSTNAME
+      #   shared_key YOUR_SECRET_KEY
+      #   <transport>
+      #     version TLSv1_2
+      #     ca_path /path/to/ca.crt
+      #     cert_path /path/to/server.crt
+      #     private_key_path /path/to/server.key
+      #   </transport>
+      # </security>
+    </source>
+
+    # expose metrics in prometheus format
+    <source>
+      @type prometheus
+      bind 0.0.0.0
+      port 24231
+      metrics_path /metrics
+    </source>
+
+  04_outputs.conf: |-
+    <label @OUTPUT>
+
+      ## 1. Application Logs - Dedicated Index
+      <match application.**>       
+        @type elasticsearch
+        @id output_app_logs
+
+        # Connection
+
+        host                    "#{ENV['FLUENT_ELASTICSEARCH_HOST']}"
+        port                    "#{ENV['FLUENT_ELASTICSEARCH_PORT']}"
+        scheme                  "#{ENV['FLUENT_ELASTICSEARCH_SCHEME']}"
+        password                "#{ENV['FLUENT_ELASTICSEARCH_PASSWORD']}"
+        user                    elastic 
+        
+        
+        # Index Management
+        # Daily index: e.g., fluentd-app-2025.11.03
+
+        logstash_format         true
+        logstash_prefix         fluentd-app
+        include_tag_key         false
+
+        # Use CA certificate
+
+        ssl_verify              true
+        ca_file                 "#{ENV['SSL_CERT_FILE']}"
+        ssl_verify_hostname     false
+
+        # Buffering for Reliability (CRITICAL)
+
+        <buffer tag>
+          @type                 file
+          path                  /var/log/fluentd/buffer/app
+          flush_interval        5s         
+          chunk_limit_size      16M    
+          retry_forever         false           
+          total_limit_size      2G       
+        </buffer>      
+      </match>
+    
+      ## 2. Dataplane Logs - Dedicated Index 
+      <match dataplane.**>
+        @type elasticsearch
+        @id output_dataplane_logs
+
+        # Connection
+
+        host                    "#{ENV['FLUENT_ELASTICSEARCH_HOST']}"
+        port                    "#{ENV['FLUENT_ELASTICSEARCH_PORT']}"
+        scheme                  "#{ENV['FLUENT_ELASTICSEARCH_SCHEME']}"
+        password                "#{ENV['FLUENT_ELASTICSEARCH_PASSWORD']}"
+        user                    elastic 
+        
+        
+        # Index Management
+        # Daily index: e.g., fluentd-dataplane-2025.11.03
+
+        logstash_format         true
+        logstash_prefix         fluentd-dataplane
+        include_tag_key         false
+
+        # Use CA certificate
+
+        ssl_verify              true
+        ca_file                 "#{ENV['SSL_CERT_FILE']}"
+        ssl_verify_hostname     false
+
+        # Buffering for Reliability (CRITICAL)
+
+        <buffer tag>
+          @type                 file
+          path                  /var/log/fluentd/buffer/dataplane
+          flush_interval        5s         
+          chunk_limit_size      16M     
+          retry_forever         false           
+          total_limit_size      2G       
+        </buffer>
+      </match>
+
+      ## 3. Host Logs - Dedicated Index 
+      <match host.**>
+        @type elasticsearch
+        @id output_host_logs
+
+        # Connection
+
+        host                    "#{ENV['FLUENT_ELASTICSEARCH_HOST']}"
+        port                    "#{ENV['FLUENT_ELASTICSEARCH_PORT']}"
+        scheme                  "#{ENV['FLUENT_ELASTICSEARCH_SCHEME']}"
+        password                "#{ENV['FLUENT_ELASTICSEARCH_PASSWORD']}"
+        user                    elastic 
+        
+        
+        # Index Management
+        # Daily index: e.g., fluentd-host-2025.11.03
+
+        logstash_format         true
+        logstash_prefix         fluentd-host
+        include_tag_key         false
+
+        # Use CA certificate
+
+        ssl_verify              true
+        ca_file                 "#{ENV['SSL_CERT_FILE']}"
+        ssl_verify_hostname     false 
+
+        # Buffering for Reliability (CRITICAL)
+
+        <buffer tag>
+          @type                 file
+          path                  /var/log/fluentd/buffer/host
+          flush_interval        5s         
+          chunk_limit_size      16M     
+          retry_forever         false           
+          total_limit_size      2G       
+        </buffer>
+      </match>
+    
+      ## 4. Fallback: Discard Unmatched Logs (Safety Net)
+      <match **>
+        @type null
+        @id output_discard_unmatched
+      </match>
+
+      # debug output 
+      # <match **>
+      #   @type stdout
+      #   @id output_all_logs_raw
+      #   output_tag true
+      # </match>
+    </label>
+
+ingress:
+  enabled: false
+  annotations: {}
+    # kubernetes.io/ingress.class: nginx
+    # kubernetes.io/tls-acme: "true"
+  hosts:
+    # - host: fluentd.example.tld
+    - port: 9880
+
+  tls: []
+  # - secretName: fluentd-tls
+  #   hosts:
+  #     - fluentd.example.tld
