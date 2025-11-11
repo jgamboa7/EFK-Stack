@@ -23,7 +23,7 @@ Monitoring and logging are enabled by using the EFK stack, which consists of Flu
 
 1. Clone the repository
 ```Bash
-git clone https://github.com/jgamboa7/efk.git
+git clone https://github.com/jgamboa7/EFK-Stack.git
 cd CloudSolutions
 ```
 2. Initialize Terraform
